@@ -3,33 +3,120 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Height RNG Server Joiner</title>
+<title>Height RNG Server Browser</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#10121a;color:#f4f5fb;font-family:Arial,sans-serif}.panel{width:min(100%,520px);padding:32px;border:1px solid #303447;border-radius:18px;background:#191d2a;text-align:center;box-shadow:0 18px 60px #0006}h1{margin:0 0 10px;font-size:28px}p{color:#b8bfd1;line-height:1.5}.join{display:inline-block;margin-top:18px;padding:14px 24px;border-radius:10px;background:#7c5cff;color:white;text-decoration:none;font-weight:bold}.small{font-size:13px;color:#8992a8;margin-top:24px}#status{margin-top:16px;color:#d4d8e5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:28px 16px;background:#10121a;color:#f4f5fb;font-family:Arial,sans-serif}
+.panel{width:min(100%,760px);margin:0 auto;padding:28px;border:1px solid #303447;border-radius:18px;background:#191d2a;box-shadow:0 18px 60px #0006}
+h1{margin:0 0 8px;font-size:28px;text-align:center}
+.intro{text-align:center;color:#b8bfd1;line-height:1.5}
+.toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:22px 0 14px}
+#status{color:#b8bfd1;font-size:14px}
+button,.join{border:0;border-radius:9px;padding:11px 16px;background:#7c5cff;color:white;font-weight:bold;text-decoration:none;cursor:pointer;font-size:14px}
+button:disabled{opacity:.5;cursor:wait}
+#servers{display:grid;gap:10px}
+.server{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px;border:1px solid #303447;border-radius:12px;background:#202536}
+.server-info{min-width:0}
+.server-name{font-weight:bold;margin-bottom:5px}
+.server-meta{font-size:13px;color:#aeb6ca}
+.join{white-space:nowrap;display:inline-block}
+.empty{text-align:center;color:#aeb6ca;padding:26px 10px;border:1px dashed #414961;border-radius:12px}
+.small{text-align:center;font-size:13px;color:#8992a8;margin:24px 0 0}
+@media(max-width:520px){.panel{padding:20px}.server{align-items:flex-start;flex-direction:column}.join{width:100%;text-align:center}}
 </style>
 </head>
 <body>
 <main class="panel">
 <h1>Height RNG</h1>
-<p>Join the Roblox server using the button below.</p>
-<div id="status">Checking server link…</div>
-<a class="join" id="join" href="#">Join Server</a>
-<p class="small">Made by advitVP</p>
+<p class="intro">Live public server list. Choose a server and press Join to open it in Roblox.</p>
+<div class="toolbar">
+<div id="status" role="status">Loading servers…</div>
+<button id="refresh" type="button">Refresh list</button>
+</div>
+<div id="servers"><div class="empty">Getting available servers…</div></div>
+<div class="toolbar">
+<span id="updated" class="server-meta"></span>
+<button id="more" type="button" hidden>Load more servers</button>
+</div>
+<p class="small">Automatically refreshes every 30 seconds · Made by advitVP</p>
 </main>
 <script>
-const params=new URLSearchParams(location.search);
-const placeId=params.get("placeId")||"81184490179594";
-const gameInstanceId=params.get("gameInstanceId");
-const join=document.getElementById("join");
-const status=document.getElementById("status");
-if(gameInstanceId){
- const target="roblox://experiences/start?placeId="+encodeURIComponent(placeId)+"&gameInstanceId="+encodeURIComponent(gameInstanceId);
- join.href=target;
- status.textContent="Server found. Press Join Server to open Roblox.";
-}else{
- join.style.display="none";
- status.textContent="This link is missing the server ID. Add ?placeId=81184490179594&gameInstanceId=SERVER-ID to the address.";
+const PLACE_ID = "81184490179594";
+const API = "https://games.roblox.com/v1/games/" + PLACE_ID + "/servers/Public";
+const list = document.getElementById("servers");
+const status = document.getElementById("status");
+const refreshButton = document.getElementById("refresh");
+const moreButton = document.getElementById("more");
+const updated = document.getElementById("updated");
+let nextCursor = null;
+let loading = false;
+let knownIds = new Set();
+
+function makeJoinUrl(id) {
+  return "roblox://experiences/start?placeId=" + PLACE_ID + "&gameInstanceId=" + encodeURIComponent(id);
 }
+function addServer(server) {
+  if (!server.id || knownIds.has(server.id)) return;
+  knownIds.add(server.id);
+  const card = document.createElement("article");
+  card.className = "server";
+  const info = document.createElement("div");
+  info.className = "server-info";
+  const name = document.createElement("div");
+  name.className = "server-name";
+  name.textContent = "Public server";
+  const meta = document.createElement("div");
+  meta.className = "server-meta";
+  meta.textContent = server.playing + " / " + server.maxPlayers + " players";
+  info.append(name, meta);
+  const link = document.createElement("a");
+  link.className = "join";
+  link.href = makeJoinUrl(server.id);
+  link.textContent = "Join Server";
+  card.append(info, link);
+  list.append(card);
+}
+async function loadServers(reset = false) {
+  if (loading) return;
+  loading = true;
+  refreshButton.disabled = true;
+  moreButton.disabled = true;
+  if (reset) {
+    nextCursor = null;
+    knownIds = new Set();
+    list.innerHTML = '<div class="empty">Getting available servers…</div>';
+  }
+  status.textContent = reset ? "Loading servers…" : "Loading more servers…";
+  try {
+    const query = new URLSearchParams({sortOrder:"2", excludeFullGames:"true", limit:"100"});
+    if (nextCursor) query.set("cursor", nextCursor);
+    const response = await fetch(API + "?" + query.toString());
+    if (!response.ok) throw new Error("Roblox returned HTTP " + response.status);
+    const result = await response.json();
+    if (reset) list.innerHTML = "";
+    const servers = Array.isArray(result.data) ? result.data : [];
+    servers.forEach(addServer);
+    nextCursor = result.nextPageCursor || null;
+    const count = knownIds.size;
+    status.textContent = count ? count + " joinable public server" + (count === 1 ? "" : "s") + " loaded" : "No joinable public servers found right now.";
+    if (!count) list.innerHTML = '<div class="empty">No joinable servers found. Try refreshing.</div>';
+    moreButton.hidden = !nextCursor;
+    updated.textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (error) {
+    status.textContent = "Could not load the server list.";
+    list.innerHTML = '<div class="empty">Roblox did not allow this page to retrieve the server list. Try again in a moment. If this keeps happening, the page will need a small proxy service.</div>';
+    moreButton.hidden = true;
+    console.error(error);
+  } finally {
+    loading = false;
+    refreshButton.disabled = false;
+    moreButton.disabled = false;
+  }
+}
+refreshButton.addEventListener("click", () => loadServers(true));
+moreButton.addEventListener("click", () => loadServers(false));
+loadServers(true);
+setInterval(() => loadServers(true), 30000);
 </script>
 </body>
 </html>
