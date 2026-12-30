@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Height RNG Server Joiner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#10121a;color:#f4f5fb;font-family:Arial,sans-serif}.panel{width:min(100%,520px);padding:32px;border:1px solid #303447;border-radius:18px;background:#191d2a;text-align:center;box-shadow:0 18px 60px #0006}h1{margin:0 0 10px;font-size:28px}p{color:#b8bfd1;line-height:1.5}.join{display:inline-block;margin-top:18px;padding:14px 24px;border-radius:10px;background:#7c5cff;color:white;text-decoration:none;font-weight:bold}.small{font-size:13px;color:#8992a8;margin-top:24px}#status{margin-top:16px;color:#d4d8e5}
+</style>
+</head>
+<body>
+<main class="panel">
+<h1>Height RNG</h1>
+<p>Join the Roblox server using the button below.</p>
+<div id="status">Checking server link…</div>
+<a class="join" id="join" href="#">Join Server</a>
+<p class="small">Made by advitVP</p>
+</main>
+<script>
+const params=new URLSearchParams(location.search);
+const placeId=params.get("placeId")||"81184490179594";
+const gameInstanceId=params.get("gameInstanceId");
+const join=document.getElementById("join");
+const status=document.getElementById("status");
+if(gameInstanceId){
+ const target="roblox://experiences/start?placeId="+encodeURIComponent(placeId)+"&gameInstanceId="+encodeURIComponent(gameInstanceId);
+ join.href=target;
+ status.textContent="Server found. Press Join Server to open Roblox.";
+}else{
+ join.style.display="none";
+ status.textContent="This link is missing the server ID. Add ?placeId=81184490179594&gameInstanceId=SERVER-ID to the address.";
+}
+</script>
+</body>
+</html>
